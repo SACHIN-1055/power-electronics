@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interactive AC Voltage Controller using TRIAC and DIAC</title>
+<style>
+:root{--bg:#f3f6fa;--card:#fff;--ink:#182536;--muted:#5d6b7b;--accent:#087e8b;--line:#dce4eb;--gold:#f2b705;--red:#d84b4b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 Arial,Helvetica,sans-serif}
+header{background:linear-gradient(120deg,#12304a,#087e8b);color:white;padding:28px 18px}
+header .wrap,main{max-width:1120px;margin:auto}
+h1{margin:0 0 7px;font-size:clamp(24px,4vw,34px);line-height:1.2}
+header p{margin:0;color:#e3f4f5;max-width:780px}
+main{padding:22px 16px 40px}
+.grid{display:grid;grid-template-columns:340px 1fr;gap:18px;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:18px;box-shadow:0 3px 12px #1c314008}
+h2{font-size:19px;margin:0 0 13px;color:#155e75}
+h3{font-size:15px;margin:16px 0 8px}
+.control{margin:15px 0}
+.control label{display:flex;justify-content:space-between;gap:10px;font-weight:600}
+input[type=range]{width:100%;accent-color:var(--accent);margin:10px 0 2px}
+small,.hint{color:var(--muted)}
+select,button{font:inherit;border-radius:8px;padding:9px 12px}
+select{border:1px solid var(--line);background:white;width:100%}
+button{border:0;background:var(--accent);color:white;cursor:pointer;font-weight:700}
+button.secondary{background:#e8f1f3;color:#155e75}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #f2b705;outline-offset:2px}
+.button-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:14px}
+.stat{background:#f3f8f9;border:1px solid #e0edef;border-radius:9px;padding:10px}
+.stat b{display:block;font-size:19px;color:#155e75}
+.stat span{font-size:12px;color:var(--muted)}
+.canvas-wrap{background:#fbfdff;border:1px solid var(--line);border-radius:9px;padding:8px;margin:9px 0 15px}
+canvas{display:block;width:100%;height:auto}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:5px 0 8px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+.bulb-area{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:12px;background:#f8fafc;border-radius:10px}
+.bulb{width:105px;height:105px;border-radius:50%;display:grid;place-items:center;background:#d7dde2;border:5px solid #aeb9c2;position:relative;transition:background .2s,box-shadow .2s}
+.bulb:before{content:"";position:absolute;bottom:-17px;width:36px;height:17px;background:#87939d;border-radius:0 0 7px 7px}
+.bulb svg{width:58px;height:58px;z-index:1}
+.bulb.on{background:#ffe27a;box-shadow:0 0 16px #f2b705,0 0 42px #f2b70599;border-color:#d9a900}
+.bulb-copy{flex:1;min-width:180px}
+.bulb-copy strong{font-size:18px}
+.status{display:inline-block;border-radius:30px;padding:3px 9px;background:#edf2f5;color:#526176;font-size:12px;font-weight:bold}
+.status.live{background:#e4f5eb;color:#17643b}
+.info{border-left:4px solid var(--accent);background:#eef7f8;padding:11px 13px;border-radius:5px;margin:12px 0}
+.steps li{margin:7px 0}
+footer{text-align:center;color:var(--muted);font-size:12px;margin-top:24px}
+@media(max-width:820px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:460px){.stats{grid-template-columns:1fr 1fr}.card{padding:14px}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1>AC Voltage Controller using TRIAC and DIAC</h1>
+<p>Interactive learning simulation: vary the firing angle, observe phase control of the AC waveform, and see how the lamp brightness changes.</p>
+</div></header>
+<main>
+<div class="grid">
+<section class="card" aria-labelledby="controlsTitle">
+<h2 id="controlsTitle">Controller settings</h2>
+<div class="control">
+<label for="alpha">Firing angle, α <output id="alphaValue">90°</output></label>
+<input id="alpha" type="range" min="20" max="160" step="1" value="90">
+<small>Smaller firing angle → longer conduction interval → higher RMS load voltage.</small>
+</div>
+<div class="control">
+<label for="frequency">AC supply frequency <output id="freqValue">50 Hz</output></label>
+<input id="frequency" type="range" min="40" max="60" step="1" value="50">
+</div>
+<div class="control">
+<label for="supply">Supply voltage (RMS) <output id="supplyValue">230 V</output></label>
+<input id="supply" type="range" min="100" max="250" step="5" value="230">
+</div>
+<div class="control">
+<label for="preset">Operating example</label>
+<select id="preset">
+<option value="20">Near full conduction (20°)</option>
+<option value="60">Bright / medium control (60°)</option>
+<option value="90" selected>Half-range illustration (90°)</option>
+<option value="120">Low conduction (120°)</option>
+<option value="150">Very low conduction (150°)</option>
+</select>
+</div>
+<div class="button-row">
+<button id="runBtn" type="button">Pause animation</button>
+<button id="resetBtn" class="secondary" type="button">Reset</button>
+</div>
+<div class="stats" aria-live="polite">
+<div class="stat"><b id="vout">—</b><span>Load RMS voltage</span></div>
+<div class="stat"><b id="power">—</b><span>Relative lamp power</span></div>
+<div class="stat"><b id="conduction">—</b><span>Conduction angle / half-cycle</span></div>
+</div>
+<p class="hint">Ideal resistive-load calculation; values are educational estimates, not hardware measurements.</p>
+</section>
+
+<section class="card">
+<h2>Live output and lamp response</h2>
+<div class="bulb-area">
+<div id="bulb" class="bulb" role="img" aria-label="Lamp brightness illustration">
+<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M20 26a12 12 0 1 1 24 0c0 5-3 8-6 12H26c-3-4-6-7-6-12Z" fill="none" stroke="#5b6570" stroke-width="3"/><path d="M26 42h12M27 47h10M29 52h6" stroke="#5b6570" stroke-width="3" stroke-linecap="round"/><path d="M32 3v6M8 26h6M50 26h6M14 9l5 5M45 14l5-5" stroke="#5b6570" stroke-width="2.5" stroke-linecap="round"/></svg>
+</div>
+<div class="bulb-copy"><strong id="brightnessText">Lamp: medium brightness</strong><p id="lampDescription" class="hint">The TRIAC conducts after the DIAC breakover event in each half-cycle.</p><span id="runStatus" class="status live">ANIMATION RUNNING</span></div>
+</div>
+<h3>Supply and chopped load voltage</h3>
+<div class="legend"><span><i class="dot" style="background:#9aa8b5"></i>Supply sine wave</span><span><i class="dot" style="background:#087e8b"></i>Load voltage</span></div>
+<div class="canvas-wrap"><canvas id="wave" width="900" height="280" role="img" aria-label="Graph of supply sine wave and phase-controlled load voltage"></canvas></div>
+<h3>Conceptual circuit</h3>
+<div class="canvas-wrap"><canvas id="circuit" width="900" height="270" role="img" aria-label="Conceptual AC phase controller circuit showing TRIAC, DIAC, resistor capacitor network and lamp"></canvas></div>
+</section>
+</div>
+
+<section class="card" style="margin-top:18px">
+<h2>How the circuit works</h2>
+<ol class="steps">
+<li>At the start of each AC half-cycle, the timing capacitor begins charging through the variable resistor.</li>
+<li>When the capacitor voltage reaches the DIAC breakover voltage, the DIAC conducts and sends a gate pulse to the TRIAC.</li>
+<li>The TRIAC turns on and supplies the remaining part of that half-cycle to the lamp.</li>
+<li>At the next current zero crossing, the TRIAC turns off naturally. The process repeats with opposite polarity.</li>
+<li>Changing the resistance changes the capacitor charging time and therefore the firing angle and lamp power.</li>
+</ol>
+<div class="info"><strong>Learning goal:</strong> Explain phase-angle control by relating the RC trigger network, DIAC breakover, TRIAC latching and load RMS voltage. Interpret the waveform and predict the effect of changing the firing angle.</div>
+<p class="hint"><strong>Model note:</strong> This is a conceptual, idealized simulation. It uses a resistive-load phase-control model and a simplified trigger illustration. It does not model component tolerances, commutation effects, EMI, snubber design, thermal limits or actual DIAC/TRIAC device characteristics.</p>
+</section>
+<footer>Educational simulation · AC phase-angle control · Use only as a learning aid; mains circuits are hazardous.</footer>
+</main>
+<script>
+(() => {
+ const $ = id => document.getElementById(id);
+ const alpha=$('alpha'), frequency=$('frequency'), supply=$('supply');
+ const wave=$('wave'), ctx=wave.getContext('2d');
+ const circuit=$('circuit'), cctx=circuit.getContext('2d');
+ let running=true, phase=0, raf=0;
+ const rad=d=>d*Math.PI/180;
+ function rmsRatio(a){
+   const x=rad(a);
+   return Math.sqrt(Math.max(0,(Math.PI-x+Math.sin(2*x)/2)/Math.PI));
+ }
+ function drawGrid(c,w,h){
+   c.clearRect(0,0,w,h); c.strokeStyle='#e7edf2'; c.lineWidth=1;
+   for(let i=0;i<=8;i++){let x=50+i*(w-75)/8;c.beginPath();c.moveTo(x,20);c.lineTo(x,h-30);c.stroke()}
+   for(let i=0;i<=4;i++){let y=25+i*(h-55)/4;c.beginPath();c.moveTo(45,y);c.lineTo(w-15,y);c.stroke()}
+ }
+ function update(){
+   const a=+alpha.value, f=+frequency.value, v=+supply.value, ratio=rmsRatio(a);
+   const vrms=v*ratio, p=ratio*ratio*100, conduction=180-a;
+   $('alphaValue').textContent=a+'°'; $('freqValue').textContent=f+' Hz'; $('supplyValue').textContent=v+' V';
+   $('vout').textContent=vrms.toFixed(1)+' V'; $('power').textContent=p.toFixed(1)+'%'; $('conduction').textContent=conduction+'°';
+   $('brightnessText').textContent=p>75?'Lamp: bright':p>35?'Lamp: medium brightness':p>8?'Lamp: dim':'Lamp: very dim';
+   $('lampDescription').textContent=`Estimated relative power is ${p.toFixed(1)}% of the full-voltage resistive-load value.`;
+   $('bulb').classList.toggle('on',running && p>2);
+   $('bulb').style.opacity=String(.35+.65*Math.min(1,p/100));
+   $('bulb').style.filter=`brightness(${.55+1.15*p/100})`;
+   drawWave(a,v);
+   drawCircuit(a);
+ }
+ function drawWave(a,v){
+   const w=wave.width,h=wave.height,left=50,right=w-18,top=25,bottom=h-32,mid=(top+bottom)/2,amp=(bottom-top)*.39;
+   drawGrid(ctx,w,h);
+   ctx.fillStyle='#506070';ctx.font='14px Arial';ctx.fillText('Voltage',8,17);ctx.fillText('Angle →',w-90,h-8);
+   ctx.strokeStyle='#aab6c2';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(left,mid);ctx.lineTo(right,mid);ctx.stroke();
+   function plot(fn,color,width){
+    ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=width;
+    for(let i=0;i<=720;i++){const theta=i/720*4*Math.PI;const x=left+i/720*(right-left);const y=mid-fn(theta)*amp;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)}ctx.stroke();
+   }
+   plot(t=>Math.sin(t),'#9aa8b5',2);
+   const firing=rad(a);
+   plot(t=>{let local=((t%(Math.PI*2))+(Math.PI*2))%(Math.PI*2);let within=local<=Math.PI?local:local-Math.PI;return within>=firing?Math.sin(t):0;},'#087e8b',3);
+   // firing markers at alpha and pi+alpha in each displayed cycle
+   ctx.setLineDash([5,4]);ctx.strokeStyle='#d28b00';ctx.lineWidth=1.5;
+   [firing,Math.PI+firing,2*Math.PI+firing,3*Math.PI+firing].forEach(t=>{
+    const x=left+t/(4*Math.PI)*(right-left);ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,bottom);ctx.stroke();
+   });ctx.setLineDash([]);
+   ctx.fillStyle='#526176';ctx.font='12px Arial';ctx.fillText('0°',left-7,h-8);ctx.fillText('360°',left+(right-left)/2-15,h-8);ctx.fillText('720°',right-30,h-8);
+   ctx.fillStyle='#a36b00';ctx.fillText('Firing points',w-135,17);
+ }
+ function line(c,x1,y1,x2,y2,color='#334155',width=3){c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke()}
+ function resistor(c,x,y,len,label){
+   c.strokeStyle='#334155';c.lineWidth=2.5;c.beginPath();c.moveTo(x,y);let n=8,dx=len/n;
+   for(let i=0;i<n;i++)c.lineTo(x+(i+1)*dx,y+(i%2? -8:8));c.stroke();
+   c.fillStyle='#253447';c.font='15px Arial';c.fillText(label,x+len/2-22,y-17);
+ }
+ function drawCircuit(a){
+   const w=circuit.width,h=circuit.height;cctx.clearRect(0,0,w,h);
+   cctx.fillStyle='#526176';cctx.font='15px Arial';cctx.fillText('Simplified single-phase lamp dimmer (conceptual)',18,22);
+   const y=132;
+   // source and series path
+   cctx.beginPath();cctx.arc(65,y,25,0,Math.PI*2);cctx.strokeStyle='#334155';cctx.lineWidth=2.5;cctx.stroke();
+   cctx.fillStyle='#334155';cctx.font='18px Arial';cctx.fillText('~',57,y+7);cctx.font='13px Arial';cctx.fillText('AC',51,y+48);
+   line(cctx,90,y,155,y);resistor(cctx,155,y,105,'R load');
+   line(cctx,260,y,390,y);
+   // lamp
+   cctx.beginPath();cctx.arc(420,y,27,0,Math.PI*2);cctx.strokeStyle='#334155';cctx.lineWidth=2.5;cctx.stroke();
+   cctx.beginPath();cctx.moveTo(405,y-15);cctx.lineTo(435,y+15);cctx.moveTo(435,y-15);cctx.lineTo(405,y+15);cctx.stroke();
+   cctx.fillStyle='#253447';cctx.font='14px Arial';cctx.fillText('Lamp',400,y+48);
+   line(cctx,447,y,790,y);line(cctx,790,y,790,210);line(cctx,790,210,65,210);line(cctx,65,210,65,y+25);
+   // TRIAC symbol branch
+   line(cctx,590,y,590,82);line(cctx,590,82,640,82);
+   cctx.strokeStyle='#087e8b';cctx.lineWidth=3;cctx.beginPath();cctx.moveTo(640,62);cctx.lineTo(640,102);cctx.moveTo(640,62);cctx.lineTo(665,82);cctx.lineTo(640,102);cctx.stroke();
+   cctx.fillStyle='#155e75';cctx.font='bold 15px Arial';cctx.fillText('TRIAC',675,87);
+   line(cctx,640,102,640,y);line(cctx,640,82,720,82);
+   // trigger RC network, DIAC and gate
+   line(cctx,310,y,310,45);resistor(cctx,310,45,95,'R var');
+   line(cctx,405,45,470,45);line(cctx,470,45,470,95);
+   cctx.strokeStyle='#334155';cctx.lineWidth=2.5;cctx.beginPath();cctx.moveTo(455,95);cctx.lineTo(485,95);cctx.moveTo(455,105);cctx.lineTo(485,105);cctx.stroke();
+   line(cctx,470,105,470,160);line(cctx,470,160,550,160);line(cctx,550,160,550,105);
+   cctx.fillStyle='#253447';cctx.font='14px Arial';cctx.fillText('C',490,104);
+   // DIAC symbol and gate line
+   line(cctx,470,45,570,45);cctx.beginPath();cctx.moveTo(570,35);cctx.lineTo(588,45);cctx.lineTo(570,55);cctx.closePath();cctx.strokeStyle='#d28b00';cctx.lineWidth=2.5;cctx.stroke();
+   cctx.beginPath();cctx.moveTo(600,35);cctx.lineTo(588,45);cctx.lineTo(600,55);cctx.stroke();
+   cctx.fillStyle='#9a6500';cctx.font='bold 14px Arial';cctx.fillText('DIAC',610,28);
+   line(cctx,600,45,720,45);line(cctx,720,45,720,115);line(cctx,720,115,660,115);line(cctx,660,115,660,82);
+   cctx.fillStyle='#526176';cctx.font='12px Arial';cctx.fillText(`Illustrative firing angle: ${a}°`,18,250);
+   cctx.fillText('RC timing network',315,184);cctx.fillText('Gate pulse',680,145);
+ }
+ function animate(){
+   if(!running)return;
+   phase+=.025;
+   // subtle live glow pulse, while waveform remains a stable explanatory graph
+   const power=rmsRatio(+alpha.value)**2;
+   $('bulb').style.boxShadow=`0 0 ${8+power*22}px #f2b705${Math.round(30+power*65).toString(16).padStart(2,'0')}`;
+   raf=requestAnimationFrame(animate);
+ }
+ function start(){running=true;$('runBtn').textContent='Pause animation';$('runStatus').textContent='ANIMATION RUNNING';$('runStatus').className='status live';animate();update()}
+ function stop(){running=false;cancelAnimationFrame(raf);$('runBtn').textContent='Resume animation';$('runStatus').textContent='ANIMATION PAUSED';$('runStatus').className='status';update()}
+ [alpha,frequency,supply].forEach(el=>el.addEventListener('input',update));
+ $('preset').addEventListener('change',e=>{alpha.value=e.target.value;update()});
+ $('runBtn').addEventListener('click',()=>running?stop():start());
+ $('resetBtn').addEventListener('click',()=>{alpha.value=90;frequency.value=50;supply.value=230;$('preset').value='90';start()});
+ update();start();
+})();
+</script>
+</body>
+</html>
